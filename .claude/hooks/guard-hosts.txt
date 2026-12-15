@@ -1,0 +1,20 @@
+# Hosts the agent may reach (one per line). « .example.com » (leading dot) also allows subdomains.
+# Adding a host = level B: a pre-change sheet, one review, then `python3 test_guard.py`.
+github.com
+api.github.com
+raw.githubusercontent.com
+pypi.org
+files.pythonhosted.org
+registry.npmjs.org
+# my-site.com
+# Common documentation (web reads). Remove what you don't use.
+docs.python.org
+developer.mozilla.org
+nodejs.org
+nextjs.org
+react.dev
+docs.github.com
+code.claude.com
+docs.anthropic.com
+stackoverflow.com
+.wikipedia.org
