@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""PreToolUse guard of the pack (v2.2) — stops the agent from sending your secrets outside, even when booby-trapped
-content asks it to.
+"""PreToolUse guard of the pack (v2.2) — reduces the risk that the agent sends your secrets outside or makes an
+irreversible move: it blocks the most common dangerous actions. It is not a security boundary (see KNOWN LIMITS
+below).
 
 Rules, judged BEFORE the tool runs (exit 2 = refused, reason returned to the agent; 0 = allowed; ANY internal error = 2):
   R1 Sensitive files: reading, writing, searching or naming in a command a sensitive file (.env, SSH keys, ~/.aws…) is
@@ -16,9 +17,12 @@ Rules, judged BEFORE the tool runs (exit 2 = refused, reason returned to the age
   R5 The guard protects itself: the agent may not modify `.claude/settings*.json`, `.claude/hooks/` or `guard-hosts.txt`
      (you edit them by hand, then run `python3 .claude/hooks/test_guard.py`).
 
-STATED LIMIT (not a sealed box): a script written to disk and then run (`python x.py`) is not read by the guard; full
-protection against sending data out is a system firewall or a network sandbox. MCP tools (connectors) are not judged:
-set them to "ask" in your permissions.
+KNOWN LIMITS (it is not a security boundary): the guard judges the TEXT of each command. Anything whose real effect is
+only decided when it runs can escape it: a destination or a command assembled at run time (variables, concatenation,
+encoding); a script written to disk and then run (`python x.py`); an interpreter, a wrapper or an option spelling it
+does not know; git behaviour set elsewhere (configuration files, aliases). Full protection against sending data out is
+a system firewall or a network sandbox. MCP tools (connectors) are not judged: set them to "ask" in your permissions.
+No Python: the hook cannot run, and Claude Code then blocks nothing.
 """
 from __future__ import annotations
 
