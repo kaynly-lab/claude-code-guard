@@ -1,5 +1,7 @@
 # Claude Code guard — a PreToolUse hook that stops your agent from leaking secrets
 
+[![guard check](https://github.com/kaynly-lab/claude-code-guard/actions/workflows/test.yml/badge.svg)](https://github.com/kaynly-lab/claude-code-guard/actions/workflows/test.yml)
+
 A free, open extract from a team of Claude Code agents that runs a production site day to day
 ([Kaynly](https://kaynly.com/equipe-agents-ia?utm_source=github&utm_medium=readme&utm_campaign=kaynly-lab)).
 
@@ -21,7 +23,7 @@ A guard that crashes **refuses** (it never fails open).
 2. Edit `.claude/hooks/guard-hosts.txt`: keep the hosts you need, add your own domain **by hand**.
 3. Check it: `python3 -I .claude/hooks/test_guard.py` → `73/73 cases as expected` and `RESULT: OK`.
 
-Needs Python 3.9+ and Claude Code. Windows: replace `python3` with `python` in `.claude/settings.json`.
+Needs Python 3.10+ and Claude Code. The same 73 cases run on every push, on Linux, Windows and macOS, with Python 3.10 and 3.13 (badge above). Windows: replace `python3` with `python` in `.claude/settings.json`.
 
 Also included: `.claude/agents/reviewer.md`, a read-only Reviewer subagent that judges a change before you make it and
 never fixes anything itself (the agent that acts is never the one that checks).
