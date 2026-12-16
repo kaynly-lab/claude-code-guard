@@ -1,36 +1,55 @@
-# Claude Code guard — a PreToolUse hook that stops your agent from leaking secrets
+# Claude Code guard — a PreToolUse hook that reduces the risk of your agent leaking secrets
 
 [![guard check](https://github.com/kaynly-lab/claude-code-guard/actions/workflows/test.yml/badge.svg)](https://github.com/kaynly-lab/claude-code-guard/actions/workflows/test.yml)
 
 A free, open extract from a team of Claude Code agents that runs a production site day to day
 ([Kaynly](https://kaynly.com/equipe-agents-ia?utm_source=github&utm_medium=readme&utm_campaign=kaynly-lab)).
 
-An instruction like "never send a secret outside" protects nothing: an agent can forget it as soon as a booby-trapped
-page asks it to. A mechanism placed **before every tool call** does. That is what this hook is.
+An instruction like "never send a secret outside" can be forgotten as soon as a booby-trapped page asks for it. A
+mechanism placed **before every tool call** cannot be forgotten. That is what this hook is.
 
-## What it refuses (5 rules)
+**What it is, and what it is not.** It reduces the risk and blocks the most common dangerous actions. It is **not a
+security boundary**: combine it with Claude Code's own permissions and an isolated environment (a container or a
+sandbox without your real credentials). See "Known limits" below.
+
+## What it refuses (5 rules, on the command text it can read)
 1. **Sensitive files**: reading or editing `.env`, keys, `~/.ssh`, `~/.aws`, secrets files.
 2. **Network exits**: any Bash command or web read toward a host that is not in `.claude/hooks/guard-hosts.txt`
-   (raw IPs, misleading `user@host` tricks, forced resolution, here-docs included).
+   (raw IPs, misleading `user@host` tricks, forced resolution, here-docs included), when the destination can be read
+   in the command text; inline code that names a socket or a raw network module is refused.
 3. **Sending a sensitive file**, even to an allowed host.
-4. **Irreversible actions**: wiping the root, force push.
+4. **Irreversible actions** (selected patterns): wiping the root, force push (also behind `git -C`), `git reset --hard`.
 5. **Self-protection**: the agent cannot edit the guard, its host list or `.claude/settings*.json`.
 
-A guard that crashes **refuses** (it never fails open).
+A guard that crashes **refuses**: any internal error returns the refusal code.
 
 ## Install (2 minutes)
 1. Copy the `.claude/` folder of this repository into your project (merge with yours if you already have one).
 2. Edit `.claude/hooks/guard-hosts.txt`: keep the hosts you need, add your own domain **by hand**.
-3. Check it: `python3 -I .claude/hooks/test_guard.py` → `73/73 cases as expected` and `RESULT: OK`.
+3. Check it: `python3 -I .claude/hooks/test_guard.py` → `98/98 cases as expected` and `RESULT: OK`.
 
-Needs Python 3.10+ and Claude Code. The same 73 cases run on every push, on Linux, Windows and macOS, with Python 3.10 and 3.13 (badge above). Windows: replace `python3` with `python` in `.claude/settings.json`.
+Needs Python 3.10+ and Claude Code. The same 98 cases run on every push, on Linux, Windows and macOS, with Python 3.10 and 3.13 (badge above). Windows: replace `python3` with `python` in `.claude/settings.json`.
 
 Also included: `.claude/agents/reviewer.md`, a read-only Reviewer subagent that judges a change before you make it and
 never fixes anything itself (the agent that acts is never the one that checks).
 
-## Limits (said, not hidden)
-The guard reduces a risk; it does not replace a firewall, least-privilege accounts or your own review. It judges the
-command text it receives: keep the host list short.
+## Known limits (said, not hidden)
+The guard judges the **text** of each command. Anything whose real effect is only decided when it runs can escape it:
+- a destination or a command assembled at run time (variables, concatenation, encoding), or a script written to disk
+  and then run;
+- interpreters, wrappers or option spellings it does not know, and code that hands the work back to a shell;
+- git behaviour set elsewhere (configuration files, aliases defined outside the command line);
+- anything outside the tools it watches (connectors, other processes on your machine).
+
+It reduces a risk; it does not replace Claude Code's permissions, a firewall, an isolated environment, least-privilege
+accounts or your own review. Keep the host list short. If `python3` is missing (on Windows, also the Store's
+`python3` placeholder), the hook cannot run and Claude Code treats that as a non-blocking error: check
+`python3 --version` once after installing.
+
+Found a way around it? Open an issue: each confirmed case becomes a test.
+
+Changelog: v2.2 (16/12/2026) hardens rules R2 and R4 after an automated review (inline code and git options);
+25 cases added to the test (98 in all).
 
 ## Want the whole team?
 - **The pack** (6 agents, this guard, the A/B/C control doctrine, the pre-change sheet, a guide to ten real incidents,

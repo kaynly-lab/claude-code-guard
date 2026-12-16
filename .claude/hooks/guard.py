@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse guard of the pack (v2.1) — stops the agent from sending your secrets outside, even when booby-trapped
+"""PreToolUse guard of the pack (v2.2) — stops the agent from sending your secrets outside, even when booby-trapped
 content asks it to.
 
 Rules, judged BEFORE the tool runs (exit 2 = refused, reason returned to the agent; 0 = allowed; ANY internal error = 2):
@@ -68,6 +68,15 @@ A_VALEUR = {
 INTERDITES = {"--resolve", "--connect-to", "-x", "--proxy", "--preproxy", "--socks5", "--socks5-hostname", "--doh-url"}
 PROXY_ENV = re.compile(r"^(https?|all|ftp|no)_proxy=", re.I)
 URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>`]+")
+SOCKET_BRUT = re.compile(r"\bsocket\b|\brequire\s*\(\s*['\"](?:node:)?(?:net|tls|dgram)['\"]|\bimport\b[^;\n]*['\"](?:node:)?(?:net|tls|dgram)['\"]"
+                         r"|\bfsockopen\b|IO::Socket|\bTCPSocket\b|\bNet::HTTP\b", re.I)
+RESEAU_EN_LIGNE = re.compile(r"urllib|https?\b|requests|httpx|aiohttp|fetch|connect|curl|wget|WebClient|Invoke-WebRequest|"
+                             r"Invoke-RestMethod|ftplib|smtplib|xmlrpc|websocket|\bws\b|axios|got\(", re.I)
+HOTE_LITTERAL = re.compile(r"""['"]((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?['"]""")
+EXT_FICHIER = {"json", "jsonl", "txt", "csv", "tsv", "yml", "yaml", "toml", "cfg", "ini", "log", "xml", "png", "jpg", "jpeg",
+               "gif", "svg", "pdf", "gz", "tar", "bat", "ps1", "css", "sql", "db", "sqlite", "lock", "env", "pem", "crt", "exe",
+               "dll", "wav", "mp3", "mp4", "pyc", "whl", "conf", "bak", "tmp", "err", "parquet", "pkl", "xlsx", "xls", "rst",
+               "npy", "npz", "html", "htm", "js", "mjs", "cjs", "ts", "tsx", "jsx", "java", "rb", "php", "c", "h", "cpp"}
 HOTE_NU = re.compile(r"(?:[\w.+-]+@)?((?:[a-z0-9-]+\.)+[a-z]{2,24}|\d{1,3}(?:\.\d{1,3}){3})(?:[:/]\S*)?", re.I)
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
 
@@ -130,6 +139,17 @@ def segments(cmd: str) -> list[list[str]]:
     return segs
 
 
+GIT_OPTIONS_A_VALEUR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+
+
+def sans_options_git(args: list[str]) -> list[str]:
+    """Arguments of git after its global options (git -C repo push … ⇒ push …)."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in GIT_OPTIONS_A_VALEUR else 1
+    return args[i:]
+
+
 def derouler(seg: list[str]) -> tuple[str, list[str], list[str]]:
     """(program, arguments, assignments) after the wrappers (sudo, env, timeout 5, xargs -n1…)."""
     affect, i = [], 0
@@ -175,7 +195,8 @@ def juger_destinations(prog: str, args: list[str], affect: list[str], permis: se
     cibles = [hote_url(u) for a in args for u in URL.findall(a)]          # URLs in every argument, options included
     libres = args_libres(prog, args)
     if prog == "git":
-        libres = libres[1:] if libres and libres[0] in {"clone", "fetch", "pull", "ls-remote", "submodule", "remote"} else []
+        sous = args_libres(prog, sans_options_git(args))
+        libres = sous[1:] if sous and sous[0] in {"clone", "fetch", "pull", "ls-remote", "submodule", "remote"} else []
     for a in libres:
         if "://" in a:
             continue
@@ -222,6 +243,13 @@ def hors_projet(chemin: str) -> bool:
 
 
 def irreversible(prog: str, args: list[str], brut: str) -> str | None:
+    if prog == "git":
+        if any(a.startswith("alias.") for a in args):
+            return "git alias defined on the command line (cannot be judged)"
+        if "push" in args and any(a.startswith("--force") or a in {"-f", "--delete", "-d", "--mirror"} or
+                                  (a.startswith("+") and len(a) > 1) for a in args[args.index("push") + 1:]):
+            return "force push or deletion of a remote branch"
+        args = sans_options_git(args)
     rec = any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in args)
     if prog == "rm" and rec:
         for a in args_libres("rm", args):
@@ -264,6 +292,14 @@ def juger_segment(seg: list[str], permis: set[str], profondeur: int) -> None:
     if prog in {"env", "printenv"} and not args or prog == "printenv" or (prog in {"export", "set", "declare"} and args in ([], ["-p"])):
         raise Refus("R1 printing environment variables (they often hold secrets)")
     code_en_ligne = prog in INTERPRETES and any(a in OPTIONS_CODE for a in args)
+    if code_en_ligne:
+        code = " ".join(args)
+        if SOCKET_BRUT.search(code):
+            raise Refus("R2 socket or raw network module in inline code: the destination cannot be checked")
+        hors = sorted({h for h in HOTE_LITTERAL.findall(code) if RESEAU_EN_LIGNE.search(code)
+                        and (h.rsplit(".", 1)[-1].lower() not in EXT_FICHIER or h[:1].isdigit()) and not hote_ok(h, permis)})
+        if hors:
+            raise Refus(f"R2 inline code names a host not in guard-hosts.txt: {', '.join(hors)}")
     for a in [prog] + args:
         if " " in a and not code_en_ligne:
             continue                                        # a message (git commit -m "…") is not a path
