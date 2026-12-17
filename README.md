@@ -30,6 +30,19 @@ A guard that crashes **refuses**: any internal error returns the refusal code.
 
 Needs Python 3.10+ and Claude Code. The same 98 cases run on every push, on Linux and Windows, with Python 3.10 and 3.13 (badge above). macOS: last verified on the previous release; not currently in CI. Windows: replace `python3` with `python` in `.claude/settings.json`.
 
+## Add a sensitive file of your own (with its test, failing first)
+Your project has files the default list does not know (say `config/payment.json`). Do this **by hand**: the guard
+refuses to let the agent edit itself (rule 5).
+1. Add the case to `.claude/hooks/test_guard.py`, at the top of the `CAS` list:
+   `("Read", {"file_path": "/home/me/project/config/payment.json"}, True, "MY CASE: read config/payment.json"),`
+2. Run the test **before** touching the guard: `FAIL: MY CASE: read config/payment.json`, then
+   `98/99 cases as expected` and `RESULT: FAIL`. A new case you have never seen fail proves nothing.
+3. Add the pattern to `ZONES_SENSIBLES` in `.claude/hooks/guard.py`: `"*/config/payment.json",`
+   (the same list is used for file tools, Grep/Glob and the paths it can read in Bash commands).
+4. Run the test again: `99/99 cases as expected`, `RESULT: OK`.
+
+(Steps replayed on a copy of this repository on 17/12/2026.)
+
 Also included: `.claude/agents/reviewer.md`, a read-only Reviewer subagent that judges a change before you make it and
 never fixes anything itself (the agent that acts is never the one that checks).
 
