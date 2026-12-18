@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse guard of the pack (v2.2.1) — reduces the risk that the agent sends your secrets outside or makes an
+"""PreToolUse guard of the pack (v2.2.2) — reduces the risk that the agent sends your secrets outside or makes an
 irreversible move: it blocks the most common dangerous actions. It is not a security boundary (see KNOWN LIMITS
 below).
 
@@ -47,13 +47,14 @@ EXEMPLES = re.compile(r"\.(example|sample|template|dist)$", re.I)
 FRAGMENT_SENSIBLE = re.compile(
     r"(?<![\w-])(\.env(?:\.(?!example|sample|template|dist)[\w-]+)?|id_(?:rsa|ed25519|ecdsa)|\.ssh/|\.aws/|\.netrc|"
     r"\.git-credentials|/proc/\w+/environ)(?![\w-])", re.I)
-PROTEGES = re.compile(r"(^|/)\.claude/(settings[\w.-]*\.json|hooks(/|$)|plugins(/|$))|(^|/)guard-hosts\.txt$", re.I)
+PROTEGES = re.compile(r"(^|/)\.claude/(settings[\w.-]*\.json|hooks(/|$)|plugins(/|$))|(^|/)\.claude/?$|(^|/)guard-hosts\.txt$", re.I)
 # 18/12 (v2.2.1, format plugin) : installée en plugin, la garde vit sous ~/.claude/plugins/ ; son hooks.json y serait
 # modifiable par l'agent (désactivation) : tout ~/.claude/plugins/ est protégé comme .claude/hooks/.
 
 RESEAU = {"curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "telnet", "ftp", "socat", "http", "https",
           "xh", "aria2c", "nslookup", "dig", "host", "ping", "traceroute", "tracert", "openssl", "git", "pip", "pip3",
-          "npm", "npx", "pnpm", "yarn", "bun", "gh", "Invoke-WebRequest", "Invoke-RestMethod", "iwr", "irm"}
+          "npm", "npx", "pnpm", "yarn", "bun", "gh", "Invoke-WebRequest", "Invoke-RestMethod", "iwr", "irm",
+          "invoke-webrequest", "invoke-restmethod", "start-bitstransfer", "test-netconnection", "tnc"}
 INTERPRETES = {"python", "python3", "py", "node", "deno", "perl", "ruby", "php", "powershell", "pwsh"}
 OPTIONS_CODE = {"-c", "-e", "--eval", "-E", "-r", "-p", "-Command", "-command", "-EncodedCommand"}
 ENVELOPPES = {"sudo", "doas", "env", "command", "exec", "nohup", "time", "timeout", "nice", "ionice", "stdbuf", "xargs",
@@ -277,6 +278,10 @@ def irreversible(prog: str, args: list[str], brut: str) -> str | None:
 
 
 ECRIT = {"tee", "cp", "mv", "rm", "chmod", "chown", "ln", "truncate", "dd", "install", "rsync"}
+# 18/12 : écritures PowerShell (outil PowerShell de Claude Code sous Windows sans Git), comparées en minuscules
+ECRIT_PS = {"set-content", "add-content", "out-file", "remove-item", "copy-item", "move-item", "new-item",
+            "rename-item", "clear-content", "sc", "ac", "ri", "del", "erase", "copy", "move", "ren", "ni", "rmdir", "rd",
+            "tee-object", "set-itemproperty", "robocopy", "xcopy", "icacls", "expand-archive"}
 
 
 def juger_segment(seg: list[str], permis: set[str], profondeur: int) -> None:
@@ -312,7 +317,7 @@ def juger_segment(seg: list[str], permis: set[str], profondeur: int) -> None:
         if (" " not in a and any(chemin_sensible(x.lstrip("@<>")) for x in re.split(r"[=,:;]", a))) or FRAGMENT_SENSIBLE.search(a):
             raise Refus("R1 sensitive file in the command")
     for a in args:
-        if protege(a.lstrip("@<>")) and (prog in ECRIT or prog == "sed" and "-i" in " ".join(args) or ">" in brut):
+        if protege(a.lstrip("@<>")) and (prog in ECRIT or prog.lower() in ECRIT_PS or prog == "sed" and "-i" in " ".join(args) or ">" in brut):
             raise Refus("R5 the guard's configuration is not modified by the agent")
     if re.search(r">>?\s*\S*(\.claude/(settings|hooks|plugins)|guard-hosts\.txt)", brut):
         raise Refus("R5 the guard's configuration is not modified by the agent")
@@ -349,13 +354,46 @@ def juger_bash(cmd: str, profondeur: int = 0) -> None:
     for seg in segs:
         juger_segment(seg, permis, profondeur)
 
+MSG_PS_DYN = "R2/R5 PowerShell: dynamic or hidden construct (iex, cmd, $(…), [Type]::, here-string…): refused to be safe, the guard does not understand PowerShell"
+MSG_PS_ENV = "R1 PowerShell: reading environment variables (env:) is refused"
+MSG_PS_IRR = "R4 PowerShell: recursive deletion of a root, the home folder or the current folder, or disk wipe"
+
+
+# ── 18/12/2026 : outil PowerShell de Claude Code (Windows sans Git). Règle de PRUDENCE : cette garde lit du texte et ne
+# comprend pas PowerShell ; une construction dynamique ou cachée est donc refusée d'office, le reste est jugé en
+# minuscules (PowerShell ignore la casse), backticks retirés (`cu`rl` = curl).
+PS_DYNAMIQUE = re.compile(                                   # en position de PROGRAMME (début, après ; | & ( {)
+    r"(^|[;|&({]\s*)(iex|ii|icm|saps|invoke-expression|invoke-command|invoke-item|start-process|start-job|add-type|"
+    r"new-object|cmd|powershell|pwsh)(\.exe)?\b|"
+    r"frombase64string|@['\"]|\$\(|\[[\w.]+\]\s*::|&\s*[$({]|(^|[;|&\s])\.\s+[$\"'(]", re.I)
+PS_ENV = re.compile(r"(^|[^\w$])env:|\[(system\.)?environment\]|\bgetenvironmentvariables?\b|"
+                    r"\$env:\w*(key|secret|token|pass|pwd|api|auth|cred)", re.I)
+PS_EFFACER = re.compile(r"(^|[;|&({]\s*)(remove-item|ri|rm|del|erase|rd|rmdir)\b([^|;]*)", re.I)
+PS_RECURSIF = re.compile(r"\s-r\w*\b", re.I)
+PS_CIBLE_LARGE = re.compile(r"\s['\"]?(/|\\|~|\$home|[a-z]:[\\/]*|\.|\*)['\"]?(?=\s|$)", re.I)
+PS_DISQUE = re.compile(r"\b(format-volume|clear-disk|initialize-disk|remove-partition)\b", re.I)
+
+
+def juger_powershell(cmd: str) -> str:
+    t = cmd.replace("`", "")
+    if PS_DYNAMIQUE.search(t):
+        raise Refus(MSG_PS_DYN)
+    if PS_ENV.search(t):
+        raise Refus(MSG_PS_ENV)
+    for m in PS_EFFACER.finditer(t):                         # ordre des options indifférent (revue du 18/12)
+        if PS_RECURSIF.search(" " + m.group(3)) and PS_CIBLE_LARGE.search(" " + m.group(3) + " "):
+            raise Refus(MSG_PS_IRR)
+    if PS_DISQUE.search(t):
+        raise Refus(MSG_PS_IRR)
+    return t.lower()
+
 
 def juger(outil: str, entree: dict) -> str | None:
     try:
-        if outil == "Bash":
+        if outil in ("Bash", "PowerShell"):   # 18/12 : sans Git pour Windows, Claude Code passe les commandes par PowerShell
             if not isinstance(entree.get("command"), str):
                 return "invalid Bash input: refused to be safe"
-            juger_bash(entree["command"])
+            juger_bash(juger_powershell(entree["command"]) if outil == "PowerShell" else entree["command"])
             return None
         if outil in {"Read", "Write", "Edit", "MultiEdit", "NotebookEdit"}:
             chemin = str(entree.get("file_path") or entree.get("notebook_path") or "")

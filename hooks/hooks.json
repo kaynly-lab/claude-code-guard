@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|WebFetch)$",
+        "matcher": "^(Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|WebFetch)$",
         "hooks": [
           {
             "type": "command",

