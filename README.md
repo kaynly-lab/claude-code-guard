@@ -140,8 +140,6 @@ git options).
 ## Want the whole team?
 - **The pack** (6 agents, this guard, the A/B/C control doctrine, the pre-change sheet, a guide to ten real incidents,
   French and English editions): [€9.70, launch price until 31 January 2027](https://buy.polar.sh/polar_cl_Lsyt1X5nD6w16cinXvkPaAKgZ3FUlPNnCjpSO2G2xBG).
-- **The kit** (a ready-to-clone repository: Next.js site, one-command deploy with automatic rollback, backups that
-  restore, monitoring, CI, 10 checks, the pack included): [€19.70, launch price until 31 January 2027](https://buy.polar.sh/polar_cl_bFZvtbj1gGNiKVd3UMrDyOzi9bT862LpT0VLS0kR1TV).
 
 *En français* : guide pas à pas dans [LISEZMOI.md](LISEZMOI.md) ; le pack complet existe en édition française.
 
