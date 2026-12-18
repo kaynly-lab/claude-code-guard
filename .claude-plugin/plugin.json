@@ -1,0 +1,21 @@
+{
+  "name": "agent-guard",
+  "version": "2.2.1",
+  "description": "PreToolUse hook that reduces the risk of your agent leaking sensitive files or making irreversible moves: host allowlist for network exits, sensitive-file refusal, force-push and wipe refusal, self-protection. Not a security boundary (see Known limits).",
+  "author": {
+    "name": "Kaynly Lab"
+  },
+  "homepage": "https://github.com/kaynly-lab/claude-code-guard",
+  "repository": "https://github.com/kaynly-lab/claude-code-guard",
+  "license": "MIT",
+  "keywords": [
+    "hook",
+    "pretooluse",
+    "security",
+    "guard",
+    "allowlist"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

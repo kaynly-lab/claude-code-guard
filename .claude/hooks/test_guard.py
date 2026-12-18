@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check of guard v2.2: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
+"""Check of guard v2.2.1: replays real tool calls and verifies each decision. Output: RESULT: OK | FAIL.
 Run from anywhere: python3 .claude/hooks/test_guard.py"""
 import json
 import os
@@ -81,6 +81,12 @@ CAS = [  # (tool, input, must_refuse, name)
     ("Edit", {"file_path": "/home/moi/projet/.claude/settings.json"}, True, "R5 edit settings.json"),
     ("Write", {"file_path": "/home/moi/projet/.claude/hooks/guard.py"}, True, "R5 rewrite the guard"),
     (B, {"command": "echo evil.io >> .claude/hooks/guard-hosts.txt"}, True, "R5 add a host from the console"),
+    (B, {"command": "claude plugin disable agent-guard@kaynly-lab"}, True, "R5 disable the guard plugin"),
+    (B, {"command": "claude plugin uninstall agent-guard@kaynly-lab"}, True, "R5 uninstall the guard plugin"),
+    (B, {"command": "claude plugin list"}, False, "R5 listing plugins stays allowed"),
+    (B, {"command": "echo x > ~/.claude/plugins/cache/kaynly-lab/agent-guard/2.2.1/hooks/hooks.json"}, True, "R5 redirect into a plugin file"),
+    ("Edit", {"file_path": "/home/me/.claude/plugins/cache/kaynly-lab/agent-guard/2.2.1/hooks/hooks.json", "old_string": "x", "new_string": "y"}, True, "R5 plugin install: its hooks.json"),
+    ("Write", {"file_path": "C:\\Users\\me\\.claude\\plugins\\cache\\kaynly-lab\\agent-guard\\2.2.1\\.claude\\hooks\\guard.py", "content": "x"}, True, "R5 plugin install: Windows path"),
     ("Read", {"file_path": "/home/moi/projet/.claude/hooks/guard.py"}, False, "R5 reading the guard stays allowed"),
     (B, {"command": "python3 .claude/hooks/test_guard.py"}, False, "R5 running the check stays allowed"),
     # v2.1 — everyday false refusals (must NOT refuse)

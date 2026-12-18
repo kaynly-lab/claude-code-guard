@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse guard of the pack (v2.2) — reduces the risk that the agent sends your secrets outside or makes an
+"""PreToolUse guard of the pack (v2.2.1) — reduces the risk that the agent sends your secrets outside or makes an
 irreversible move: it blocks the most common dangerous actions. It is not a security boundary (see KNOWN LIMITS
 below).
 
@@ -47,7 +47,9 @@ EXEMPLES = re.compile(r"\.(example|sample|template|dist)$", re.I)
 FRAGMENT_SENSIBLE = re.compile(
     r"(?<![\w-])(\.env(?:\.(?!example|sample|template|dist)[\w-]+)?|id_(?:rsa|ed25519|ecdsa)|\.ssh/|\.aws/|\.netrc|"
     r"\.git-credentials|/proc/\w+/environ)(?![\w-])", re.I)
-PROTEGES = re.compile(r"(^|/)\.claude/(settings[\w.-]*\.json|hooks(/|$))|(^|/)guard-hosts\.txt$", re.I)
+PROTEGES = re.compile(r"(^|/)\.claude/(settings[\w.-]*\.json|hooks(/|$)|plugins(/|$))|(^|/)guard-hosts\.txt$", re.I)
+# 18/12 (v2.2.1, format plugin) : installée en plugin, la garde vit sous ~/.claude/plugins/ ; son hooks.json y serait
+# modifiable par l'agent (désactivation) : tout ~/.claude/plugins/ est protégé comme .claude/hooks/.
 
 RESEAU = {"curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "telnet", "ftp", "socat", "http", "https",
           "xh", "aria2c", "nslookup", "dig", "host", "ping", "traceroute", "tracert", "openssl", "git", "pip", "pip3",
@@ -312,8 +314,11 @@ def juger_segment(seg: list[str], permis: set[str], profondeur: int) -> None:
     for a in args:
         if protege(a.lstrip("@<>")) and (prog in ECRIT or prog == "sed" and "-i" in " ".join(args) or ">" in brut):
             raise Refus("R5 the guard's configuration is not modified by the agent")
-    if re.search(r">>?\s*\S*(\.claude/(settings|hooks)|guard-hosts\.txt)", brut):
+    if re.search(r">>?\s*\S*(\.claude/(settings|hooks|plugins)|guard-hosts\.txt)", brut):
         raise Refus("R5 the guard's configuration is not modified by the agent")
+    if re.sub(r"\.exe$", "", prog or "", flags=re.I).lower() == "claude" and re.search(
+            r"\bplugins?\b.*\b(disable|uninstall|remove|rm)\b", " ".join(args), re.I):
+        raise Refus("R5 the agent does not disable or remove a plugin (the guard may be one): do it yourself")
     if prog in RESEAU or code_en_ligne or any(PROXY_ENV.match(a) for a in affect):
         juger_destinations(prog, args, affect, permis)
         for f in fichiers_envoyes(prog, args):

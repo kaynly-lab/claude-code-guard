@@ -26,3 +26,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Replay the guard test cases
         run: python -I .claude/hooks/test_guard.py
+      - name: Check the plugin packaging (same guard, same matcher, manifests agree)
+        run: python -I .github/check_plugin.py

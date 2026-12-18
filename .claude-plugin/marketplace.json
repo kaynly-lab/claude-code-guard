@@ -1,0 +1,14 @@
+{
+  "name": "kaynly-lab",
+  "description": "Kaynly Lab: a PreToolUse guard for Claude Code (free, MIT).",
+  "owner": {
+    "name": "Kaynly Lab"
+  },
+  "plugins": [
+    {
+      "name": "agent-guard",
+      "source": "./",
+      "description": "PreToolUse guard: host allowlist, sensitive files, irreversible commands, self-protection."
+    }
+  ]
+}

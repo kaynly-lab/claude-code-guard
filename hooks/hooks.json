@@ -1,0 +1,17 @@
+{
+  "description": "agent-guard: refuses risky tool calls before they run (exit 2 = refused)",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|WebFetch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
