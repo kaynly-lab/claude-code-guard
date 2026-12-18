@@ -59,7 +59,7 @@ accounts or your own review. Keep the host list short. If `python3` is missing (
 `python3` placeholder), the hook cannot run and Claude Code treats that as a non-blocking error: check
 `python3 --version` once after installing.
 
-Found a way around it? Open an issue: each confirmed case becomes a test.
+Found a way around it? Open an issue with the "Bypass report" template: each confirmed case becomes a test.
 
 Changelog: v2.2 (16/12/2026) hardens rules R2 and R4 after an automated review (inline code and git options);
 25 cases added to the test (98 in all).
